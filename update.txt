@@ -1,0 +1,41 @@
+name: Build Safenexar OS ISO
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-iso:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install live-build and ISO tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y live-build xorriso zstd python3-cryptography
+
+      - name: Build Safenexar ISO
+        run: |
+          sudo python3 build_safenexar_iso.py --suite bookworm
+
+      - name: Prepare ISO for upload (split if over 1.9 GB)
+        run: |
+          mkdir -p release_files
+          cp build/iso/safenexar-os-live-amd64.iso.sha256 release_files/
+          ISO_SIZE=$(stat -c%s build/iso/safenexar-os-live-amd64.iso)
+          if [ "$ISO_SIZE" -gt 2000000000 ]; then
+            split -b 1900M build/iso/safenexar-os-live-amd64.iso release_files/safenexar-os-live-amd64.iso.part-
+          else
+            cp build/iso/safenexar-os-live-amd64.iso release_files/
+          fi
+
+      - name: Upload ISO to GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0-${{ github.run_number }}
+          name: Safenexar OS Live ISO (Build ${{ github.run_number }})
+          files: release_files/*
